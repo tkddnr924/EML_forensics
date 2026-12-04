@@ -1,0 +1,134 @@
+{% from "_coding.html" import coding_chips with context %}
+{% set args = search.args %}
+<nav class="list-pane" aria-label="Messages">
+  <form class="list-head" role="search" method="get" action="{{ url_for('viewer.batch', batch_id=batch.id) }}">
+    <div class="search-row">
+      <input type="search" name="q" value="{{ args.q or '' }}" class="search-input" aria-label="Search query"
+             placeholder='e.g. from:alice "contract draft" -draft' autocomplete="off" spellcheck="false">
+      <button type="submit" class="button button-small">Search</button>
+    </div>
+
+    <details class="search-more"{% if args.date_from or args.date_to or args.has_attachments or args.has_flags or args.flag or args.responsiveness or args.privileged or args.hot %} open{% endif %}>
+      <summary>Filters</summary>
+      <div class="search-filters">
+        <label>Sent from <input type="date" name="date_from" value="{{ args.date_from or '' }}"></label>
+        <label>Sent to <input type="date" name="date_to" value="{{ args.date_to or '' }}"></label>
+        <label class="check"><input type="checkbox" name="has_attachments" value="1"{% if args.has_attachments %} checked{% endif %}> Has attachments</label>
+        <label class="check"><input type="checkbox" name="has_flags" value="1"{% if args.has_flags %} checked{% endif %}> Has review flags</label>
+        <label>Responsiveness
+          <select name="responsiveness">
+            <option value="">Any</option>
+            <option value="uncoded"{% if args.responsiveness == "uncoded" %} selected{% endif %}>Uncoded</option>
+            {% for value, label in RESPONSIVENESS.items() %}<option value="{{ value }}"{% if args.responsiveness == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" name="privileged" value="1"{% if args.privileged %} checked{% endif %}> Privileged</label>
+        <label class="check"><input type="checkbox" name="hot" value="1"{% if args.hot %} checked{% endif %}> Hot</label>
+        {% if search.flag_choices %}
+          <label>Review flag
+            <select name="flag">
+              <option value="">Any</option>
+              {% for f in search.flag_choices %}<option value="{{ f }}"{% if args.flag == f %} selected{% endif %}>{{ f }}</option>{% endfor %}
+            </select>
+          </label>
+        {% endif %}
+        <button type="submit" class="button button-small">Apply filters</button>
+      </div>
+    </details>
+
+    <details class="search-more">
+      <summary>Search syntax</summary>
+      <table class="syntax">
+        <tr><td><code>contract</code></td><td>Word anywhere</td></tr>
+        <tr><td><code>contract*</code></td><td>Word starting with</td></tr>
+        <tr><td><code>"contract draft"</code></td><td>Exact phrase</td></tr>
+        <tr><td><code>alice bob</code></td><td>Both (AND)</td></tr>
+        <tr><td><code>alice OR bob</code></td><td>Either</td></tr>
+        <tr><td><code>-draft</code>, <code>NOT draft</code></td><td>Exclude</td></tr>
+        <tr><td><code>(alice OR bob) -draft</code></td><td>Grouping</td></tr>
+        <tr><td><code>from:</code> <code>to:</code> <code>cc:</code> <code>bcc:</code></td><td>Address fields</td></tr>
+        <tr><td><code>participant:</code></td><td>Any of From, To, Cc, Bcc</td></tr>
+        <tr><td><code>subject:</code> <code>body:</code> <code>attachment:</code></td><td>Other fields</td></tr>
+        <tr><td><code>path:</code> <code>messageid:</code></td><td>File path, Message-ID</td></tr>
+        <tr><td><code>domain:lawfirm.example</code></td><td>Any participant in the domain</td></tr>
+        <tr><td><code>tag:</code> <code>note:</code></td><td>Reviewer tags and notes</td></tr>
+      </table>
+      <p class="syntax-note">Case-insensitive. English words match whole words; Korean matches inside words.</p>
+    </details>
+
+    {% if search.error %}
+      <p class="search-error" role="alert">Search syntax error: {{ search.error }}. Showing emails without the query.</p>
+    {% endif %}
+
+    <div class="list-title-row">
+      <a class="list-title" href="{{ url_for('viewer.batch', batch_id=batch.id, **args) }}"{% if current_sha is none %} aria-current="page"{% endif %}>
+        {%- if search.active -%}
+          {{ search.results | length }} of {{ batch.entries | length }} documents match
+        {%- else -%}
+          {{ batch.entries | length }} document{{ "s" if batch.entries | length != 1 }}
+        {%- endif -%}
+      </a>
+      {% if search.active %}
+        <a class="list-clear" href="{{ url_for('viewer.batch', batch_id=batch.id) }}">Clear</a>
+      {% elif batch.skipped %}
+        <span class="muted list-skipped">{{ batch.skipped | length }} skipped</span>
+      {% endif %}
+    </div>
+  </form>
+
+  {% if current_sha is none %}
+  <div class="facets">
+    {% for group in facets %}
+      {% if group["items"] %}
+        <section class="facet-group">
+          <h2 class="facet-title">{{ group.title }}</h2>
+          <ul class="facet-list">
+            {% for item in group["items"] %}
+              <li>
+                <a href="{{ item.href }}"{% if item.active %} aria-current="true"{% endif %}{% if not item.count and not item.active %} class="is-empty"{% endif %}>
+                  <span class="facet-label" translate="no">{{ item.label }}</span>
+                  <span class="facet-count num">{{ item.count }}</span>
+                </a>
+              </li>
+            {% endfor %}
+          </ul>
+        </section>
+      {% endif %}
+    {% endfor %}
+  </div>
+  {% else %}
+  <ol class="list-items" data-list>
+    {% for e in search.results %}
+      <li>
+        <a href="{{ url_for('viewer.message', batch_id=batch.id, sha256=e.sha256, **args) }}"{% if current_sha == e.sha256 %} aria-current="page"{% endif %}>
+          <span class="li-top">
+            <span class="li-from" translate="no" title="{{ e.from }}">{{ search.hl(e.from_name or "Unknown sender", "from") }}</span>
+            <time class="li-date num" datetime="{{ e.date_utc }}" title="{{ e.date or 'No Date header' }}">{{ e.date_utc[:16] | replace("T", " ") if e.date_utc else "No date" }}</time>
+          </span>
+          <span class="li-subject">{{ search.hl(e.subject or "(no subject)", "subject") }}</span>
+          {% set body_hit = search.snippet(e.doc.body, "body") %}
+          {% if body_hit %}<span class="li-snippet">{{ body_hit }}</span>{% endif %}
+          <span class="li-bottom">
+            <span class="li-docid" translate="no">{{ e.doc_id }}</span>
+            <span class="li-path" translate="no">{{ e.path }}</span>
+            {% if e.attachments %}
+              <span class="li-badge" title="{{ e.attachments }} attachment{{ 's' if e.attachments != 1 }}">
+                <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M10.5 4.5 5.8 9.2a1.4 1.4 0 0 0 2 2l5-5a2.8 2.8 0 0 0-4-4l-5 5a4.2 4.2 0 0 0 6 6l4.2-4.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="num">{{ e.attachments }}</span>
+              </span>
+            {% endif %}
+            {% if e.flags %}
+              <span class="verdict flag verdict-warn li-flags" title="{{ e.flags | join(', ') }}">{{ e.flags | length }} flag{{ "s" if e.flags | length != 1 }}</span>
+            {% endif %}
+            {% if e.coding %}
+              <span class="li-coding">{{ coding_chips(e.coding) }}</span>
+            {% endif %}
+          </span>
+        </a>
+      </li>
+    {% else %}
+      <li class="list-empty muted">No documents match. Change the query or filters, or select Clear.</li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+</nav>

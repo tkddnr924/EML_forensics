@@ -1,0 +1,5 @@
+{% macro coding_chips(c) -%}
+  {%- if c.responsiveness %}<span class="code-chip code-{{ c.responsiveness }}">{{ RESPONSIVENESS[c.responsiveness] }}</span>{% endif -%}
+  {%- if c.privileged %}<span class="code-chip code-privileged">Privileged</span>{% endif -%}
+  {%- if c.hot %}<span class="code-chip code-hot">Hot</span>{% endif -%}
+{%- endmacro %}

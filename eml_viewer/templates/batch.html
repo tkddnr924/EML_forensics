@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% from "_coding.html" import coding_chips with context %}
+{% block title %}{{ batch.label }} {{ batch.name }} - EML Viewer{% endblock %}
+{% block crumbs %}
+  <li aria-current="page"><span class="crumb-label">{{ batch.label }}</span> {{ batch.name }}</li>
+{% endblock %}
+{% block topbar_action %}
+  <a class="button button-quiet" href="{{ url_for('viewer.index') }}">Open files</a>
+{% endblock %}
+{% block main_class %}workspace{% endblock %}
+{% block content %}
+<div class="case has-list">
+  {% include "_list_pane.html" %}
+
+  <article class="message overview">
+    <header class="batch-head">
+      <div>
+        <p class="batch-label"><span class="chip cat-message" translate="no">{{ batch.label }}</span></p>
+        <h1 class="subject" translate="no">{{ batch.name }}</h1>
+        <dl class="batch-meta">
+          <div><dt>Opened</dt><dd class="num">{{ batch.opened_utc[:16] | replace("T", " ") ~ " UTC" if batch.opened_utc else "Unknown" }}</dd></div>
+          <div><dt>Documents</dt><dd class="num">{{ batch.entries | length }}</dd></div>
+          {% if batch.skipped %}<div><dt>Skipped files</dt><dd class="num">{{ batch.skipped | length }}</dd></div>{% endif %}
+        </dl>
+      </div>
+      <a class="button button-small" href="{{ url_for('viewer.export_batch_csv', batch_id=batch.id) }}">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2v8m0 0L4.5 6.5M8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Download load file (CSV)
+      </a>
+    </header>
+
+    <dl class="stat-strip">
+      <div><dt>Date range (UTC)</dt><dd class="num">{% if overview.first %}{{ overview.first[:10] }} to {{ overview.last[:10] }}{% else %}<span class="muted">No dates</span>{% endif %}</dd></div>
+      <div><dt>Total size</dt><dd class="num">{{ overview.size | filesizeformat | replace("Bytes", "bytes") }}</dd></div>
+      <div><dt>With attachments</dt><dd class="num">{{ overview.with_attachments }}</dd></div>
+      <div><dt>With review flags</dt><dd class="num">{{ overview.with_flags }}</dd></div>
+      <div><dt>Exact duplicates</dt><dd class="num">{{ overview.duplicates }}</dd></div>
+      <div><dt>Coded</dt><dd class="num">{{ overview.coded }} <span class="muted">of {{ overview.emails }}</span></dd></div>
+      <div><dt>Privileged</dt><dd class="num">{{ overview.privileged }}</dd></div>
+    </dl>
+
+    <section class="analysis-block">
+      <h2 class="section-title">
+        {% if search.active %}{{ overview.emails }} of {{ batch.entries | length }} documents match{% else %}Documents <span class="count">{{ overview.emails }}</span>{% endif %}
+      </h2>
+      <p class="panel-note">Sorted by date sent, newest first. Select a document to review it; Previous and Next follow this order{% if search.active %} and stay within the results{% endif %}.</p>
+      {% if search.results %}
+        <div class="table-scroll">
+          <table class="ed-table doc-table">
+            <thead>
+              <tr><th>Doc ID</th><th>Date sent (UTC)</th><th>From</th><th>Subject</th><th class="num-col">Att.</th><th>Flags</th><th>Coding</th><th>Tags</th><th>Path</th></tr>
+            </thead>
+            <tbody>
+              {% for e in search.results %}
+                {% set href = url_for('viewer.message', batch_id=batch.id, sha256=e.sha256, **search.args) %}
+                <tr>
+                  <td class="mono nowrap"><a href="{{ href }}" translate="no">{{ e.doc_id or e.sha256[:12] }}</a></td>
+                  <td class="mono nowrap">{{ e.date_utc[:16] | replace("T", " ") if e.date_utc else "No date" }}</td>
+                  <td translate="no" title="{{ e.from }}">{{ search.hl(e.from_name or "Unknown sender", "from") }}</td>
+                  <td class="doc-subject"><a href="{{ href }}">{{ search.hl(e.subject or "(no subject)", "subject") }}</a></td>
+                  <td class="num-col num">{{ e.attachments or "" }}</td>
+                  <td>{% if e.flags %}<span class="verdict flag verdict-warn" title="{{ e.flags | join(', ') }}">{{ e.flags | length }}</span>{% endif %}</td>
+                  <td class="doc-coding">{{ coding_chips(e.coding) }}</td>
+                  <td class="doc-tags">{{ (e.coding.tags or []) | join(", ") }}</td>
+                  <td class="mono muted doc-path" translate="no">{{ e.path }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="empty">No documents match. Change the query or filters, or clear the search.</p>
+      {% endif %}
+    </section>
+
+    {% if batch.skipped %}
+      <section class="analysis-block">
+        <h2 class="section-title">Skipped files <span class="count">{{ batch.skipped | length }}</span></h2>
+        <p class="panel-note">Only .eml files are opened. These files were in the selection but not opened.</p>
+        <ul class="skipped-list" translate="no">
+          {% for path in batch.skipped %}<li>{{ path }}</li>{% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+  </article>
+</div>
+{% endblock %}

@@ -1,0 +1,436 @@
+{% extends "base.html" %}
+{% from "_coding.html" import coding_chips with context %}
+{% macro byte_size(n) -%}
+  {%- if n < 1000 -%}{{ n }} bytes{%- else -%}{{ n | filesizeformat }} <span class="muted">({{ "{:,}".format(n) }} bytes)</span>{%- endif -%}
+{%- endmacro %}
+{% macro duration(s, signed=true) -%}
+  {%- set a = s | abs -%}{%- set h = a // 3600 -%}{%- set m = (a % 3600) // 60 -%}
+  {%- if signed %}{{ "−" if s < 0 else "+" }}{% endif -%}
+  {%- if h %}{{ h }}h {% endif %}{% if h or m %}{{ m }}m {% endif %}{{ a % 60 }}s
+{%- endmacro %}
+{% block title %}{{ review.doc_id }} {{ msg.subject or "(no subject)" }} - EML Viewer{% endblock %}
+{% block crumbs %}
+  <li><a href="{{ url_for('viewer.batch', batch_id=batch.id, **search.args) }}"><span class="crumb-label">{{ batch.label }}</span> {{ batch.name }}</a></li>
+  <li aria-current="page" class="mono" translate="no">{{ review.doc_id }}</li>
+{% endblock %}
+{% block topbar_action %}
+  <a class="button button-quiet" href="{{ url_for('viewer.index') }}">Open files</a>
+{% endblock %}
+{% block main_class %}workspace{% endblock %}
+{% block content %}
+<div class="case has-list has-selection">
+  {% include "_list_pane.html" %}
+
+  <article class="message">
+    <div class="msg-nav">
+      <a class="msg-back" href="{{ url_for('viewer.batch', batch_id=batch.id, **search.args) }}">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Back to documents
+      </a>
+      <span class="msg-position num">{{ position }} of {{ shown | length }}</span>
+      {% if hits %}
+        <span class="msg-hits">Search hits:
+          {% for field, n in hits.items() %}<span class="chip cat-routing">{{ field }} {{ n }}</span>{% endfor %}
+        </span>
+      {% endif %}
+      <span class="msg-steps">
+        {% if prev_entry %}
+          <a class="button button-small" href="{{ url_for('viewer.message', batch_id=batch.id, sha256=prev_entry.sha256, **search.args) }}" rel="prev">
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Previous
+          </a>
+        {% else %}<span class="button button-small" aria-disabled="true">Previous</span>{% endif %}
+        {% if next_entry %}
+          <a class="button button-small" href="{{ url_for('viewer.message', batch_id=batch.id, sha256=next_entry.sha256, **search.args) }}" rel="next">
+            Next
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+        {% else %}<span class="button button-small" aria-disabled="true">Next</span>{% endif %}
+      </span>
+    </div>
+
+    <h1 class="subject">{{ search.hl(msg.subject or "(no subject)", "subject") }}</h1>
+    <dl class="fields">
+      {% for label, value, field in [("From", msg.from, "from"), ("To", msg.to, "to"), ("Cc", msg.cc, "cc"), ("Date", msg.date, ""), ("Message-ID", msg.message_id, "messageid")] %}
+        {% if value %}
+          <dt>{{ label }}</dt><dd translate="no"{% if field == "messageid" %} class="mono"{% endif %}>{{ search.hl(value, field) }}</dd>
+        {% endif %}
+      {% endfor %}
+      <dt>File</dt>
+      <dd class="file-strip" translate="no">
+        <span class="file-path">{{ filename }}</span>
+        <span class="muted num">{{ byte_size(size) }}</span>
+        <span class="hash-label">SHA-256</span>
+        <span class="hash" title="SHA-256 {{ sha256 }}">
+          {%- for i in range(0, 64, 8) -%}<span>{{ sha256[i:i + 8] }}</span>{%- endfor -%}
+        </span>
+      </dd>
+      <dt>Attachments</dt>
+      <dd>
+        {% if msg.attachments %}
+          <ul class="att-row">
+            {% for att in msg.attachments %}
+              <li>
+                <a class="att-chip" href="{{ url_for('viewer.attachment', sha256=sha256, index=att.index) }}" title="{{ att.content_type }}, download">
+                  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 2v8m0 0L4.5 6.5M8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  <span translate="no">{{ att.filename }}</span>
+                  <span class="muted num">{{ att.size | filesizeformat | replace("Bytes", "bytes") }}</span>
+                </a>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <span class="muted">None</span>
+        {% endif %}
+      </dd>
+    </dl>
+
+    <details class="coding-box">
+      <summary class="coding-toggle">
+        <span class="coding-toggle-label">Code document</span>
+        <span class="coding-current">
+          {%- if coding.responsiveness or coding.privileged or coding.hot -%}{{ coding_chips(coding) }}{%- else -%}<span class="muted">Uncoded</span>{%- endif -%}
+          {%- if coding.tags %}<span class="muted coding-current-tags">{{ coding.tags | join(", ") }}</span>{% endif -%}
+        </span>
+        {% if coding.updated_utc %}<span class="muted coding-saved">Saved {{ coding.updated_utc[:16] | replace("T", " ") }} UTC</span>{% endif %}
+      </summary>
+    <form class="coding" method="post" action="{{ url_for('viewer.save_coding', batch_id=batch.id, sha256=sha256) }}" aria-label="Coding">
+      {% for key, value in search.args.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+      <fieldset class="segmented">
+        <legend class="visually-hidden">Responsiveness</legend>
+        {% for value, label in [("", "Uncoded")] + RESPONSIVENESS.items() | list %}
+          <label><input type="radio" name="code_responsiveness" value="{{ value }}"{% if (coding.responsiveness or "") == value %} checked{% endif %}><span>{{ label }}</span></label>
+        {% endfor %}
+      </fieldset>
+      <div class="coding-row">
+        <label class="check"><input type="checkbox" name="code_privileged" value="1"{% if coding.privileged %} checked{% endif %}> Privileged</label>
+        <label class="check"><input type="checkbox" name="code_hot" value="1"{% if coding.hot %} checked{% endif %}> Hot</label>
+        <label class="coding-tags">Tags
+          <input type="text" name="code_tags" value="{{ (coding.tags or []) | join(', ') }}" placeholder="e.g. contract, Q3" autocomplete="off">
+        </label>
+      </div>
+      <label class="coding-note">Note
+        <textarea name="code_note" rows="2" placeholder="Reviewer note for this document">{{ coding.note or "" }}</textarea>
+      </label>
+      <div class="coding-actions">
+        <button type="submit" class="button button-small">Save</button>
+        <button type="submit" class="button button-small button-primary" name="next" value="1"{% if not next_entry %} disabled{% endif %}>Save and next</button>
+      </div>
+    </form>
+    </details>
+
+    <div class="tabs" role="tablist" aria-label="Message views" hidden>
+      {% if msg.body_html %}<button type="button" role="tab" id="tab-html" aria-controls="panel-html">HTML</button>{% endif %}
+      {% if msg.body_text %}<button type="button" role="tab" id="tab-text" aria-controls="panel-text">Plain text</button>{% endif %}
+      <button type="button" role="tab" id="tab-headers" aria-controls="panel-headers">All headers <span class="count">{{ msg.headers | length }}</span></button>
+      <button type="button" role="tab" id="tab-analysis" aria-controls="panel-analysis">Analysis</button>
+      <button type="button" role="tab" id="tab-ediscovery" aria-controls="panel-ediscovery">eDiscovery</button>
+    </div>
+
+    {% if msg.body_html %}
+      <section class="panel" id="panel-html" role="tabpanel" aria-labelledby="tab-html">
+        <h2 class="visually-hidden">HTML body</h2>
+        <p class="panel-note">Rendered without scripts or remote images.</p>
+        <iframe class="html-body" sandbox srcdoc="{{ msg.body_html }}" title="HTML body"></iframe>
+      </section>
+    {% endif %}
+    {% if msg.body_text %}
+      <section class="panel" id="panel-text" role="tabpanel" aria-labelledby="tab-text">
+        <h2 class="visually-hidden">Plain text body</h2>
+        <pre class="text-body">{{ search.hl(msg.body_text, "body") }}</pre>
+      </section>
+    {% endif %}
+    {% if not msg.body_html and not msg.body_text %}
+      <p class="empty">This message has no body. Check the headers and attachments.</p>
+    {% endif %}
+    <section class="panel" id="panel-headers" role="tabpanel" aria-labelledby="tab-headers">
+      <h2 class="visually-hidden">All headers</h2>
+      <p class="panel-note">In file order, as written in the source. Hop 1 is the first server that handled the message.</p>
+      {% set categories = [("routing", "Routing"), ("auth", "Authentication"), ("message", "Message"), ("content", "Content"), ("other", "Other")] %}
+      <div class="filters" role="group" aria-label="Filter headers by category" data-header-filters hidden>
+        <button type="button" class="filter" data-filter="all" aria-pressed="true">All <span class="count">{{ msg.headers | length }}</span></button>
+        {% for key, label in categories %}
+          {% set n = msg.headers | selectattr("category", "equalto", key) | list | length %}
+          {% if n %}
+            <button type="button" class="filter" data-filter="{{ key }}" aria-pressed="false"><span class="dot cat-{{ key }}" aria-hidden="true"></span>{{ label }} <span class="count">{{ n }}</span></button>
+          {% endif %}
+        {% endfor %}
+      </div>
+      <div class="table-scroll">
+        <table class="headers" translate="no">
+          {% for h in msg.headers %}
+            <tr data-category="{{ h.category }}">
+              <th scope="row">
+                <span class="header-name">{{ h.name }}</span>
+                <span class="chips">
+                  <span class="chip cat-{{ h.category }}">{{ dict(categories)[h.category] }}</span>
+                  {% if h.hop %}<span class="chip chip-hop">Hop {{ h.hop }}</span>{% endif %}
+                </span>
+              </th>
+              <td>
+                {{ search.hl(h.value) }}
+                {% if h.auth %}
+                  <span class="verdicts">
+                    {% for method, result in h.auth %}
+                      {% set tone = "pass" if result == "pass" else "fail" if result in ("fail", "permerror", "hardfail") else "warn" if result in ("softfail", "temperror") else "neutral" %}
+                      <span class="verdict verdict-{{ tone }}">{{ method }} {{ result }}</span>
+                    {% endfor %}
+                  </span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </table>
+      </div>
+    </section>
+
+    {% set chain = msg.received_chain %}
+    {% set broken = chain | selectattr("linked", "sameas", false) | list | length %}
+    {% set backwards = chain | rejectattr("delay_seconds", "none") | selectattr("delay_seconds", "lt", 0) | list | length %}
+    {% set delays = chain[1:] | map(attribute="delay_seconds") | list %}
+    <section class="panel" id="panel-analysis" role="tabpanel" aria-labelledby="tab-analysis">
+      <h2 class="visually-hidden">Analysis</h2>
+
+      <section class="analysis-block">
+        <h3>Received path <span class="count">{{ chain | length }}</span></h3>
+        {% if chain %}
+          <p class="analysis-summary">
+            {{ chain | length }} hop{{ "s" if chain | length != 1 }}
+            {%- if delays and none not in delays and not backwards %} over {{ duration(delays | sum, false) }}{% endif %}.
+            {% if broken or backwards %}
+              <span class="verdict verdict-warn flag">{{ broken + backwards }} flag{{ "s" if broken + backwards != 1 }} to review</span>
+            {% else %}
+              <span class="verdict verdict-pass flag">No issues found</span>
+            {% endif %}
+          </p>
+          <p class="panel-note">Hop 1 is the first server that handled the message. Each server adds its own Received header, so a host mismatch or a clock going backwards can mean a header was inserted.</p>
+          <ol class="hops" translate="no">
+            {% for hop in chain %}
+              <li class="hop">
+                {% if not loop.first %}
+                  <div class="hop-link{% if hop.linked is sameas false %} is-broken{% endif %}">
+                    {% if hop.delay_seconds is not none %}<span class="delay num">{{ duration(hop.delay_seconds) }}</span>{% endif %}
+                    {% if hop.linked is sameas false %}
+                      <span class="verdict verdict-warn flag">Host mismatch</span>
+                      <span class="hop-warning">From host ({{ hop.from_host }}) is not the previous hop's by host ({{ loop.previtem.by_host }}) or in its domain. Some providers hand off between differently named servers; otherwise this hop may have been inserted.</span>
+                    {% endif %}
+                    {% if hop.delay_seconds is not none and hop.delay_seconds < 0 %}
+                      <span class="verdict verdict-warn flag">Time goes backwards</span>
+                    {% endif %}
+                  </div>
+                {% endif %}
+                <div class="hop-node">
+                  <span class="hop-num" aria-label="Hop {{ hop.hop }}">{{ hop.hop }}</span>
+                  <dl class="hop-body">
+                    <dt>From</dt>
+                    <dd>
+                      <span class="host">{{ hop.from_host or hop.from_ip or "Not recorded" }}</span>
+                      {% if hop.from_ip and hop.from_host %}<span class="chip chip-ip">{{ hop.from_ip }}</span>{% endif %}
+                      {% if hop.from_detail %}<span class="hop-detail">({{ hop.from_detail }})</span>{% endif %}
+                    </dd>
+                    <dt>By</dt>
+                    <dd><span class="host">{{ hop.by_host or "Not recorded" }}</span></dd>
+                    {% if hop.protocol or hop.id or hop.for %}
+                      <dt>Via</dt>
+                      <dd class="hop-chips">
+                        {% if hop.protocol %}<span class="chip cat-message">{{ hop.protocol }}</span>{% endif %}
+                        {% if hop.id %}<span class="chip cat-other">id {{ hop.id }}</span>{% endif %}
+                        {% if hop.for %}<span class="chip cat-routing">for {{ hop.for }}</span>{% endif %}
+                      </dd>
+                    {% endif %}
+                    <dt>Time</dt>
+                    <dd class="mono">{{ hop.date or "Not recorded" }}</dd>
+                  </dl>
+                </div>
+              </li>
+            {% endfor %}
+          </ol>
+        {% else %}
+          <p class="empty">This message has no Received headers, so the delivery path is unknown.</p>
+        {% endif %}
+      </section>
+
+      <section class="analysis-block">
+        <h3>X- headers <span class="count">{{ msg.x_headers | sum(attribute="items", start=[]) | length }}</span></h3>
+        {% if msg.x_headers %}
+          <p class="panel-note">Non-standard headers added by clients, providers, and filters, grouped by purpose.</p>
+          {% set xs = msg.x_summary %}
+          {% if xs.services or xs.client or xs.ips %}
+            <dl class="x-summary">
+              {% if xs.services %}
+                <dt>Services</dt>
+                <dd>{% for s in xs.services %}<span class="chip cat-auth">{{ s }}</span>{% endfor %}</dd>
+              {% endif %}
+              {% if xs.client %}
+                <dt>Client</dt>
+                <dd><span class="chip cat-message" translate="no">{{ xs.client }}</span></dd>
+              {% endif %}
+              {% if xs.ips %}
+                <dt>IP addresses</dt>
+                <dd translate="no">{% for ip in xs.ips %}<span class="chip chip-ip">{{ ip }}</span>{% endfor %}</dd>
+              {% endif %}
+            </dl>
+          {% endif %}
+          {% for group in msg.x_headers %}
+            <h4 class="x-group">{{ group.group }} <span class="count">{{ group["items"] | length }}</span></h4>
+            {% if group.description %}<p class="x-group-desc">{{ group.description }}</p>{% endif %}
+            <dl class="x-list" translate="no">
+              {% for item in group["items"] %}
+                <div class="x-item">
+                  <dt>{{ item.name }}</dt>
+                  <dd>
+                    {% if item.description %}<p class="x-desc" translate="yes">{{ item.description }}</p>{% endif %}
+                    {% if item.insights %}
+                      <span class="x-insights">
+                        {% for i in item.insights %}
+                          <span class="{{ 'chip chip-ip' if i.tone == 'info' else 'verdict flag verdict-' ~ i.tone }}">{{ i.label }}</span>
+                        {% endfor %}
+                      </span>
+                    {% endif %}
+                    {% if item.value | length > 160 %}
+                      <details class="x-long">
+                        <summary><code class="x-value x-preview">{{ item.value[:120] }}…</code><span class="x-more">Show all {{ item.value | length }} characters</span></summary>
+                        <code class="x-value">{{ item.value }}</code>
+                      </details>
+                    {% else %}
+                      <code class="x-value">{{ item.value }}</code>
+                    {% endif %}
+                  </dd>
+                </div>
+              {% endfor %}
+            </dl>
+          {% endfor %}
+        {% else %}
+          <p class="empty">This message has no X- headers.</p>
+        {% endif %}
+      </section>
+    </section>
+
+    <section class="panel" id="panel-ediscovery" role="tabpanel" aria-labelledby="tab-ediscovery">
+      <h2 class="visually-hidden">eDiscovery</h2>
+      <div class="ed-toolbar">
+        <p class="panel-note">Review metadata for <span class="mono" translate="no">{{ review.doc_id }}</span> and its {{ review.family | length }} attachment{{ "s" if review.family | length != 1 }}. Document IDs are generated by this tool from the file's SHA-256.</p>
+        <a class="button button-small" href="{{ url_for('viewer.export_csv', sha256=sha256) }}">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2v8m0 0L4.5 6.5M8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Download metadata (CSV)
+        </a>
+      </div>
+
+      <section class="analysis-block">
+        <h3>Review flags <span class="count">{{ review.flags | length }}</span></h3>
+        {% if review.flags %}
+          <ul class="ed-flags">
+            {% for f in review.flags %}
+              <li><span class="verdict flag verdict-{{ f.tone }}">{{ f.label }}</span> <span class="ed-flag-detail" translate="no">{{ f.detail }}</span></li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p><span class="verdict flag verdict-pass">No review flags</span></p>
+        {% endif %}
+      </section>
+
+      <section class="analysis-block">
+        <h3>Metadata</h3>
+        <dl class="ed-meta" translate="no">
+          {% for label, value in review.metadata %}
+            <dt translate="yes">{{ label }}</dt>
+            <dd>{% if value %}{{ value }}{% else %}<span class="muted" translate="yes">Not present</span>{% endif %}</dd>
+          {% endfor %}
+        </dl>
+      </section>
+
+      <section class="analysis-block">
+        <h3>Participants <span class="count">{{ review.participants | length }}</span></h3>
+        {% if review.domains %}
+          <p class="ed-domains">
+            {% for domain, n in review.domains %}<span class="chip cat-routing" translate="no">{{ domain }} <span class="ed-domain-count">{{ n }}</span></span>{% endfor %}
+          </p>
+        {% endif %}
+        {% if review.participants %}
+          <div class="table-scroll">
+            <table class="ed-table" translate="no">
+              <thead><tr><th translate="yes">Address</th><th translate="yes">Name</th><th translate="yes">Roles</th></tr></thead>
+              <tbody>
+                {% for p in review.participants %}
+                  <tr>
+                    <td class="mono">{{ p.address }}</td>
+                    <td>{{ p.name or "" }}</td>
+                    <td>{% for role in p.roles %}<span class="chip cat-message">{{ role }}</span> {% endfor %}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <p class="empty">No addresses could be parsed from the address headers.</p>
+        {% endif %}
+      </section>
+
+      <section class="analysis-block">
+        <h3>Thread</h3>
+        {% set t = review.thread %}
+        <dl class="ed-meta" translate="no">
+          <dt translate="yes">Message-ID</dt><dd>{{ t.message_id or "" }}{% if not t.message_id %}<span class="muted" translate="yes">Not present</span>{% endif %}</dd>
+          <dt translate="yes">In-Reply-To</dt><dd>{{ t.in_reply_to or "" }}{% if not t.in_reply_to %}<span class="muted" translate="yes">Not present (first message in its thread, or the client did not record it)</span>{% endif %}</dd>
+          <dt translate="yes">References</dt>
+          <dd>
+            {% if t.references %}
+              <ol class="ed-refs">{% for ref in t.references %}<li>{{ ref }}</li>{% endfor %}</ol>
+            {% else %}<span class="muted" translate="yes">Not present</span>{% endif %}
+          </dd>
+          <dt translate="yes">Thread depth</dt><dd>{{ t.depth }}</dd>
+          <dt translate="yes">Thread-Topic</dt><dd>{{ t.topic or "" }}{% if not t.topic %}<span class="muted" translate="yes">Not present</span>{% endif %}</dd>
+          <dt translate="yes">Thread-Index</dt><dd>{{ t.index or "" }}{% if not t.index %}<span class="muted" translate="yes">Not present</span>{% endif %}</dd>
+        </dl>
+      </section>
+
+      <section class="analysis-block">
+        <h3>Family <span class="count">{{ review.family | length + 1 }}</span></h3>
+        <p class="panel-note">The email is the parent document; each attachment is a child in the same family.</p>
+        <div class="table-scroll">
+          <table class="ed-table ed-family" translate="no">
+            <thead><tr><th translate="yes">Document ID</th><th translate="yes">File</th><th translate="yes">Type</th><th translate="yes">Size</th><th translate="yes">Hashes</th><th translate="yes">Flags</th></tr></thead>
+            <tbody>
+              <tr class="ed-parent">
+                <td class="mono">{{ review.doc_id }}</td>
+                <td>{{ filename }}</td>
+                <td><span class="chip cat-message">Email</span></td>
+                <td class="num">{{ size }}</td>
+                <td class="ed-hashes"><span>MD5 {{ review.hashes.md5 }}</span><span>SHA-256 {{ review.hashes.sha256 }}</span></td>
+                <td></td>
+              </tr>
+              {% for m in review.family %}
+                <tr>
+                  <td class="mono">{{ m.doc_id }}</td>
+                  <td><a href="{{ url_for('viewer.attachment', sha256=sha256, index=m.index) }}">{{ m.filename }}</a></td>
+                  <td>
+                    <code>{{ m.content_type }}</code>
+                    {% if m.detected_type %}<span class="ed-detected">Detected: {{ m.detected_type }}</span>{% endif %}
+                  </td>
+                  <td class="num">{{ m.size }}</td>
+                  <td class="ed-hashes"><span>MD5 {{ m.md5 }}</span><span>SHA-256 {{ m.sha256 }}</span></td>
+                  <td>{% for f in m.flags %}<span class="verdict flag verdict-{{ f.tone }}">{{ f.label }}</span> {% endfor %}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="analysis-block">
+        <h3>Hashes</h3>
+        <dl class="ed-meta" translate="no">
+          <dt>MD5</dt><dd>{{ review.hashes.md5 }}</dd>
+          <dt>SHA-1</dt><dd>{{ review.hashes.sha1 }}</dd>
+          <dt>SHA-256</dt><dd>{{ review.hashes.sha256 }}</dd>
+          <dt translate="yes">Dedup hash</dt>
+          <dd>
+            {{ review.dedup_hash }}
+            <p class="ed-note" translate="yes">SHA-256 of sender, recipients, subject, date sent, body, and attachment hashes. Transport headers are left out, so copies of this email collected from different mailboxes get the same value. This is this tool's scheme; it will not match Relativity or Nuix dedup hashes.</p>
+          </dd>
+        </dl>
+      </section>
+    </section>
+  </article>
+</div>
+{% endblock %}

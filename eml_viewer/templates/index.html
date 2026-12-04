@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="intake">
+  <h1>Open email files</h1>
+  <p class="lede">Open one .eml file, or a folder to review every .eml inside it, subfolders included. Scripts and remote images in messages are never loaded.</p>
+
+  <form class="dropzone" action="{{ url_for('viewer.open_selection') }}" method="post" enctype="multipart/form-data" data-upload>
+    <div class="dropzone-body">
+      <div class="open-choices">
+        <label class="open-choice">
+          <input type="file" name="files" accept=".eml,message/rfc822" multiple>
+          <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M6 3h8l4 4v14H6z M14 3v4h4 M9 12h6 M9 16h6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+          <span class="open-choice-title">Choose a file</span>
+          <span class="open-choice-hint">One .eml, or several at once</span>
+        </label>
+        <label class="open-choice">
+          <input type="file" name="files" webkitdirectory multiple>
+          <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+          <span class="open-choice-title">Choose a folder</span>
+          <span class="open-choice-hint">Every .eml inside, subfolders included</span>
+        </label>
+      </div>
+      <p class="dropzone-hint">You can also drop .eml files here. Up to {{ limit_mb }}&nbsp;MB per selection.</p>
+      <p class="dropzone-status" data-upload-status aria-live="polite"></p>
+    </div>
+    <noscript><div class="dropzone-actions"><button type="submit" class="button">Open</button></div></noscript>
+  </form>
+
+  {% if recent %}
+    <section class="recent">
+      <div class="recent-head">
+        <h2 class="section-title">Recent batches</h2>
+        <a href="{{ url_for('viewer.batches') }}">All batches</a>
+      </div>
+      <ul class="recent-list">
+        {% for b in recent %}
+          <li>
+            <a href="{{ url_for('viewer.batch', batch_id=b.id) }}">
+              <span class="chip cat-message mono">{{ b.label }}</span>
+              <span class="recent-name" translate="no">{{ b.name }}</span>
+              <span class="muted num">{{ b.entries | length }} document{{ "s" if b.entries | length != 1 }}</span>
+              <span class="muted mono recent-time">{{ b.opened_utc[:16] | replace("T", " ") if b.opened_utc else "" }}</span>
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+</section>
+{% endblock %}

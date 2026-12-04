@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Batches - EML Viewer{% endblock %}
+{% block batches_current %} aria-current="page"{% endblock %}
+{% block topbar_action %}
+  <a class="button button-quiet" href="{{ url_for('viewer.index') }}">Open files</a>
+{% endblock %}
+{% block content %}
+<section class="batches-page">
+  <h1>Batches</h1>
+  <p class="lede">Every file or folder you open becomes a numbered batch. Reopening the same selection returns to its existing batch.</p>
+  {% if rows %}
+    <div class="table-scroll">
+      <table class="ed-table batch-table">
+        <thead>
+          <tr><th>Batch</th><th>Name</th><th>Opened (UTC)</th><th class="num-col">Documents</th><th>Date range (UTC)</th><th class="num-col">Flagged</th><th class="num-col">Size</th></tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+            {% set b = r.batch %}
+            <tr>
+              <td class="mono nowrap"><a href="{{ url_for('viewer.batch', batch_id=b.id) }}">{{ b.label }}</a></td>
+              <td translate="no"><a href="{{ url_for('viewer.batch', batch_id=b.id) }}">{{ b.name }}</a></td>
+              <td class="mono nowrap">{{ b.opened_utc[:16] | replace("T", " ") if b.opened_utc else "Unknown" }}</td>
+              <td class="num-col num">{{ b.entries | length }}</td>
+              <td class="mono nowrap">{% if r.first %}{{ r.first[:10] }} to {{ r.last[:10] }}{% else %}<span class="muted">No dates</span>{% endif %}</td>
+              <td class="num-col num">{{ r.with_flags }}</td>
+              <td class="num-col num nowrap">{{ r.size | filesizeformat | replace("Bytes", "bytes") }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="empty">No batches yet. <a href="{{ url_for('viewer.index') }}">Open a file or a folder</a> to create the first one.</p>
+  {% endif %}
+</section>
+{% endblock %}

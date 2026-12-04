@@ -1,0 +1,16 @@
+[project]
+name = "eml-viewer"
+version = "0.1.0"
+description = "Web viewer for .eml email files"
+requires-python = ">=3.12"
+dependencies = ["flask>=3.1"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.uv]
+package = false

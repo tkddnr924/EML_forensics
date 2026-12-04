@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} - EML Viewer{% endblock %}
+{% block content %}
+<section class="intake">
+  <h1>{{ title }}</h1>
+  <p class="lede">{{ detail }}</p>
+  <a class="button" href="{{ url_for('viewer.index') }}">Open an email file</a>
+</section>
+{% endblock %}

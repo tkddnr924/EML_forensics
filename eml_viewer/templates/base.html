@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#e8ecef">
+  <title>{% block title %}EML Viewer{% endblock %}</title>
+  <link rel="preload" href="{{ url_for('static', filename='fonts/public-sans-wght.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="brand" href="{{ url_for('viewer.index') }}">EML Viewer</a>
+      <nav class="crumbs" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="{{ url_for('viewer.batches') }}"{% block batches_current %}{% endblock %}>Batches</a></li>
+          {% block crumbs %}{% endblock %}
+        </ol>
+      </nav>
+    </div>
+    {% block topbar_action %}{% endblock %}
+  </header>
+  <main id="main" class="{% block main_class %}page{% endblock %}">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

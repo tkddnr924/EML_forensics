@@ -1,0 +1,33 @@
+# EML Viewer
+
+Flask web app for inspecting `.eml` files: headers, plain/HTML body, and attachments (with download).
+
+Tabs: HTML / Plain text / All headers / Analysis (Received path, X- headers) / eDiscovery (review flags, metadata, participants, thread, family, hashes, CSV export).
+
+## Run
+
+```sh
+uv sync
+uv run flask --app eml_viewer run
+```
+
+Open http://127.0.0.1:5000 and upload an `.eml` file.
+
+## Test
+
+```sh
+uv run pytest
+```
+
+## Notes
+
+- HTML bodies render in a sandboxed `<iframe srcdoc>` under a Content-Security-Policy that blocks scripts and remote images (no tracking pixels are fetched).
+- Uploaded files are stored as `instance/uploads/<sha256>.eml` so attachments can be downloaded later. They are not cleaned up automatically.
+- Attachments are always served as `application/octet-stream` with `Content-Disposition: attachment`.
+- Open one file or a whole folder (`webkitdirectory`, subfolders included); non-.eml files are skipped and listed. A selection is stored as a batch (`instance/uploads/batches/<id>.json`) so viewer URLs are plain GET links: `/batch/<id>` (list + overview) and `/batch/<id>/message/<sha256>`.
+- Upload size limit: 200 MB per selection (`MAX_CONTENT_LENGTH`), up to 10,000 files (`MAX_FORM_PARTS`).
+- Batches: each opened selection is numbered (`BATCH-0001`, …) with a name (top folder, or file name) and open time; reopening the same selection keeps its number. `/batches` lists all batches; the top-bar breadcrumb (Batches / batch / Doc ID) leads back to the batch overview. `/batch/<id>/export.csv` downloads one load file for the whole batch. Batches saved before numbering existed are numbered by file time and re-indexed the first time they are listed or opened.
+- Search (list pane): Everlaw-style query language with fields (`from:` `to:` `cc:` `bcc:` `participant:` `subject:` `body:` `attachment:` `path:` `messageid:` `domain:`), `AND` (implicit) / `OR` / `NOT` / `-`, parentheses, `"phrases"` and `word*` wildcards, plus date / attachment / review-flag filters. ASCII words match whole words; Korean matches inside words. Search parameters stay on every link, so Previous / Next walk the results.
+- Reviewer coding (per document, stored in the batch JSON): Responsiveness (Responsive / Not responsive / Needs review), Privileged, Hot, tags, note. "Save and next" stays within the current search results. Filters for coding, `tag:` / `note:` in queries, Coding and Tags columns in the Documents table, and Responsiveness / Privileged / Hot / Tags / ReviewNote columns in the batch load file. Single-user local tool: no login or CSRF protection.
+- Fonts (Public Sans, IBM Plex Mono) are self-hosted in `eml_viewer/static/fonts/` under the SIL Open Font License 1.1 (license files alongside). The app makes no third-party requests.
+- eDiscovery CSV export: `GET /export/<sha256>.csv`, one row per family member, UTF-8 with BOM (Excel-friendly). Document IDs (`EML-<12 hex>` / `.0001`) and the dedup hash are this tool's own scheme, not compatible with Relativity/Nuix.

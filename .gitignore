@@ -2,3 +2,15 @@
 __pycache__/
 .pytest_cache/
 instance/
+.DS_Store
+
+# Kept locally, not published
+tests/
+docs/
+
+# AI agent files
+AGENTS.md
+CLAUDE.md
+.agents/
+.claude/
+skills-lock.json

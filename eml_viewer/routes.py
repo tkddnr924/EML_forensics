@@ -4,9 +4,11 @@ import io
 import json
 import os
 import re
+import tempfile
 from collections import Counter
 from datetime import datetime, timezone
 from email.utils import parseaddr
+from pathlib import Path
 
 from flask import (
     Blueprint,
@@ -22,6 +24,7 @@ from werkzeug.exceptions import HTTPException
 
 from eml_viewer.ediscovery import RESPONSIVENESS, csv_text, review
 from eml_viewer.parser import parse_eml
+from eml_viewer.pst import read_pst
 from eml_viewer.search import (
     QueryError,
     highlight,
@@ -67,12 +70,17 @@ def set_security_headers(response):
 
 
 @bp.app_errorhandler(400)
+@bp.app_errorhandler(403)
 @bp.app_errorhandler(404)
 @bp.app_errorhandler(413)
 def error_page(error: HTTPException):
     limit_mb = _limit_mb()
     title, detail = {
         400: ("No file was selected", "Choose an .eml file or a folder and try again."),
+        403: (
+            "Only available on this computer",
+            "Opening a local path is allowed only when the browser runs on the same computer as the viewer.",
+        ),
         404: (
             "Not found",
             "This page, message, or attachment does not exist. If the upload was removed, open the files again.",
@@ -96,25 +104,85 @@ def index():
 
 @bp.post("/open")
 def open_selection():
-    """Open one file or a whole folder; both become a batch, then redirect (PRG)."""
+    """Open uploaded files or a folder (.eml and .pst); they become a batch (PRG)."""
     uploads = [f for f in request.files.getlist("files") if f.filename]
     if not uploads:
         abort(400)
 
-    entries, skipped = [], []
+    collected = _Collected()
     for upload in uploads:
         # Folder uploads carry the relative path (e.g. "inbox/sub/a.eml") as the filename.
-        path = upload.filename
-        if not path.lower().endswith(".eml"):
-            skipped.append(path)
-            continue
-        raw = upload.read()
-        entries.append(_summarize(path, raw, _store(raw)))
+        name = upload.filename
+        if name.lower().endswith(".eml"):
+            collected.emls.append((name, upload.read()))
+        elif name.lower().endswith(".pst"):
+            # pypff reads from a file path; keep the upload on disk only while reading.
+            with tempfile.NamedTemporaryFile(suffix=".pst", delete=False) as tmp:
+                upload.save(tmp)
+            try:
+                collected.add_pst(name, tmp.name)
+            finally:
+                os.unlink(tmp.name)
+        else:
+            collected.skipped.append(name)
+    return _open_batch(collected)
+
+
+@bp.post("/open-path")
+def open_path():
+    """Open a .eml / .pst file or a folder from this computer (large PSTs need no upload)."""
+    if request.remote_addr not in ("127.0.0.1", "::1"):
+        abort(403)
+    raw_path = request.form.get("path", "").strip()
+    target = Path(raw_path).expanduser()
+    if not raw_path or not target.exists():
+        return render_template(
+            "error.html",
+            title="Path not found",
+            detail=f"Nothing exists at {raw_path or '(empty)'}. Enter the full path of a .eml file, a .pst file, or a folder.",
+        ), 400
+
+    files = sorted(p for p in target.rglob("*") if p.is_file()) if target.is_dir() else [target]
+    collected = _Collected()
+    for file in files:
+        # Relative to the chosen folder's parent, like a browser folder upload ("case/sub/a.eml").
+        name = file.relative_to(target.parent).as_posix()
+        if file.suffix.lower() == ".eml":
+            collected.emls.append((name, file.read_bytes()))
+        elif file.suffix.lower() == ".pst":
+            collected.add_pst(name, str(file))
+        else:
+            collected.skipped.append(name)
+    return _open_batch(collected)
+
+
+class _Collected:
+    """Files gathered from one selection: .eml bytes, PST non-mail items, skipped paths."""
+
+    def __init__(self):
+        self.emls: list[tuple[str, bytes]] = []
+        self.other_items: list[dict] = []
+        self.skipped: list[str] = []
+
+    def add_pst(self, name: str, path: str) -> None:
+        try:
+            mails, others = read_pst(path)
+        except Exception as exc:  # corrupt or unsupported store (e.g. ANSI format)
+            self.skipped.append(f"{name} (could not be read: {exc})")
+            return
+        for mail in mails:
+            self.emls.append((f"{name}/{mail['folder'].strip('/')}/{mail['item_id']}.eml", mail["eml"]))
+        self.other_items.extend({**item, "pst": name} for item in others)
+
+
+def _open_batch(collected: _Collected):
+    entries = [_summarize(path, raw, _store(raw)) for path, raw in collected.emls]
+    skipped = collected.skipped
     if not entries:
         return render_template(
             "error.html",
-            title="No .eml files were found in the selection",
-            detail="Choose an .eml file, or a folder that contains .eml files.",
+            title="No email files were found in the selection",
+            detail="Choose an .eml or .pst file, or a folder that contains them.",
         ), 400
 
     # Newest first; ISO UTC strings sort chronologically, unknown dates ("") go last.
@@ -122,7 +190,7 @@ def open_selection():
     entries.sort(key=lambda e: e["date_utc"] == "")
     lines = sorted(f"{e['path']}\t{e['sha256']}" for e in entries) + sorted(skipped)
     batch_id = hashlib.sha256("\n".join(lines).encode("utf-8", "surrogateescape")).hexdigest()
-    # Reopening the same selection keeps its batch number and first open time.
+    # Reopening the same selection keeps its batch number, first open time and coding.
     existing = _read_batch_file(batch_id) or {}
     record = {
         "number": existing.get("number")
@@ -133,10 +201,12 @@ def open_selection():
         "entries": entries,
         "skipped": sorted(skipped),
         "coding": existing.get("coding", {}),
+        "other_items": collected.other_items,
     }
     _write_batch(batch_id, record)
 
-    if len(entries) == 1:
+    # A single document opens directly, unless there is a non-email inventory to show first.
+    if len(entries) == 1 and not collected.other_items:
         return redirect(url_for(".message", batch_id=batch_id, sha256=entries[0]["sha256"]))
     return redirect(url_for(".batch", batch_id=batch_id))
 
@@ -196,6 +266,7 @@ def _read_batch_file(batch_id: str) -> dict | None:
     data.setdefault("name", _batch_name([e["path"] for e in data["entries"]]))
     data.setdefault("opened_utc", "")
     data.setdefault("coding", {})
+    data.setdefault("other_items", [])
     data["label"] = f"BATCH-{data['number']:04d}" if data["number"] else "Unnumbered"
     # Runtime convenience for templates and search; not persisted (see _write_batch).
     for e in data["entries"]:
@@ -204,7 +275,9 @@ def _read_batch_file(batch_id: str) -> dict | None:
 
 
 def _write_batch(batch_id: str, data: dict) -> None:
-    record = {k: data[k] for k in ("number", "name", "opened_utc", "skipped", "coding")}
+    record = {
+        k: data[k] for k in ("number", "name", "opened_utc", "skipped", "coding", "other_items")
+    }
     record["entries"] = [{k: v for k, v in e.items() if k != "coding"} for e in data["entries"]]
     with open(_batch_path(batch_id), "w", encoding="utf-8") as f:
         json.dump(record, f)
@@ -247,6 +320,7 @@ def _all_batches() -> list[dict]:
             ],
             "skipped": b["skipped"],
             "coding": b["coding"],
+            "other_items": b["other_items"],
         }
         _write_batch(b["id"], record)
         b.update(record, label=f"BATCH-{next_number:04d}")

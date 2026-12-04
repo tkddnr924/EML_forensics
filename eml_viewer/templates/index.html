@@ -2,28 +2,38 @@
 {% block content %}
 <section class="intake">
   <h1>Open email files</h1>
-  <p class="lede">Open one .eml file, or a folder to review every .eml inside it, subfolders included. Scripts and remote images in messages are never loaded.</p>
+  <p class="lede">Open .eml files or Outlook .pst archives, one at a time or a whole folder, subfolders included. Email inside a PST is reviewed like .eml; calendar, contacts and other items are listed separately. Scripts and remote images in messages are never loaded.</p>
 
   <form class="dropzone" action="{{ url_for('viewer.open_selection') }}" method="post" enctype="multipart/form-data" data-upload>
     <div class="dropzone-body">
       <div class="open-choices">
         <label class="open-choice">
-          <input type="file" name="files" accept=".eml,message/rfc822" multiple>
+          <input type="file" name="files" accept=".eml,.pst,message/rfc822" multiple>
           <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M6 3h8l4 4v14H6z M14 3v4h4 M9 12h6 M9 16h6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
           <span class="open-choice-title">Choose a file</span>
-          <span class="open-choice-hint">One .eml, or several at once</span>
+          <span class="open-choice-hint">.eml or .pst, one or several</span>
         </label>
         <label class="open-choice">
           <input type="file" name="files" webkitdirectory multiple>
           <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
           <span class="open-choice-title">Choose a folder</span>
-          <span class="open-choice-hint">Every .eml inside, subfolders included</span>
+          <span class="open-choice-hint">Every .eml and .pst inside, subfolders included</span>
         </label>
       </div>
-      <p class="dropzone-hint">You can also drop .eml files here. Up to {{ limit_mb }}&nbsp;MB per selection.</p>
+      <p class="dropzone-hint">You can also drop files here. Up to {{ limit_mb }}&nbsp;MB per selection; for larger PST files use a path below.</p>
       <p class="dropzone-status" data-upload-status aria-live="polite"></p>
     </div>
     <noscript><div class="dropzone-actions"><button type="submit" class="button">Open</button></div></noscript>
+  </form>
+
+  <form class="path-open" action="{{ url_for('viewer.open_path') }}" method="post">
+    <label for="open-path">Open from a path on this computer</label>
+    <p class="dropzone-hint">For large PST archives: the viewer reads the file directly, no upload and no size limit. Works only when the browser runs on the same computer as the viewer.</p>
+    <div class="search-row">
+      <input id="open-path" class="search-input" type="text" name="path" required autocomplete="off" spellcheck="false"
+             placeholder="/Users/me/Cases/archive.pst  or  /Users/me/Cases/export">
+      <button type="submit" class="button button-small">Open path</button>
+    </div>
   </form>
 
   {% if recent %}

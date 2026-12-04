@@ -37,7 +37,7 @@ CSV_COLUMNS = [
     "MD5", "SHA1", "SHA256", "DetectedType", "Flags", "From", "To", "Cc", "Bcc", "Subject",
     "NormalizedSubject", "DateSentUTC", "DateReceivedUTC", "FamilyDateUTC", "MessageID",
     "InReplyTo", "AttachmentCount", "DedupHash",
-    "Responsiveness", "Privileged", "Hot", "Tags", "ReviewNote",
+    "Responsiveness", "Privileged", "Hot", "Tags", "ReviewNote", "Source",
 ]
 
 # Reviewer coding values (stored key -> label shown and exported).
@@ -200,6 +200,12 @@ def review(raw: bytes, parsed: dict) -> dict:
     defects = _defects(msg)
     if defects:
         flags.append({"label": "Parse defects", "detail": ", ".join(defects), "tone": "warn"})
+    # Documents rebuilt from a PST (see pst.py) carry their provenance in X-Eml-Viewer-* headers:
+    # the source is metadata (shown and exported), extraction problems are review flags.
+    source = str(msg.get("X-Eml-Viewer-Source") or "EML file")
+    for warning in msg.get_all("X-Eml-Viewer-Warning") or []:
+        label, _, detail = str(warning).partition(": ")
+        flags.append({"label": label, "detail": detail, "tone": "warn"})
 
     body = parsed["body_text"] or parsed["body_html"] or ""
     dedup_source = "\x1f".join(
@@ -216,6 +222,7 @@ def review(raw: bytes, parsed: dict) -> dict:
     ) or "None"
     metadata = [
         ("Document ID", doc_id),
+        ("Source", source),
         ("Subject", subject),
         ("Normalized subject", SUBJECT_PREFIX_RE.sub("", subject)),
         ("From", _format(addresses["From"])),
@@ -270,6 +277,7 @@ def review(raw: bytes, parsed: dict) -> dict:
             "in_reply_to": msg.get("In-Reply-To") or "",
             "message_id": parsed["message_id"] or "",
             "size": len(raw),
+            "source": source,
         },
     }
 
@@ -308,6 +316,7 @@ def csv_text(reviews: list[dict]) -> str:
                 "InReplyTo": c["in_reply_to"],
                 "AttachmentCount": len(data["family"]),
                 "DedupHash": data["dedup_hash"],
+                "Source": c["source"],
                 # Reviewer coding: present only for batch exports.
                 "Responsiveness": RESPONSIVENESS.get(data.get("coding", {}).get("responsiveness"), ""),
                 "Privileged": "Yes" if data.get("coding", {}).get("privileged") else "",

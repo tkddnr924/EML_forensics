@@ -21,6 +21,7 @@
           <div><dt>Opened</dt><dd class="num">{{ batch.opened_utc[:16] | replace("T", " ") ~ " UTC" if batch.opened_utc else "Unknown" }}</dd></div>
           <div><dt>Documents</dt><dd class="num">{{ batch.entries | length }}</dd></div>
           {% if batch.skipped %}<div><dt>Skipped files</dt><dd class="num">{{ batch.skipped | length }}</dd></div>{% endif %}
+          {% if batch.other_items %}<div><dt>Non-email items</dt><dd class="num">{{ batch.other_items | length }}</dd></div>{% endif %}
         </dl>
       </div>
       <a class="button button-small" href="{{ url_for('viewer.export_batch_csv', batch_id=batch.id) }}">
@@ -72,6 +73,37 @@
         <p class="empty">No documents match. Change the query or filters, or clear the search.</p>
       {% endif %}
     </section>
+
+    {% if batch.other_items %}
+      <section class="analysis-block">
+        <h2 class="section-title">Non-email items <span class="count">{{ batch.other_items | length }}</span></h2>
+        <p class="panel-note">Found in PST files but not opened as documents: only email is reviewed here. Listed so you know this data exists.</p>
+        <ul class="kind-strip">
+          {% for kind, items in batch.other_items | groupby("kind") %}
+            <li><span class="kind-name">{{ kind }}</span> <span class="num">{{ items | length }}</span></li>
+          {% endfor %}
+        </ul>
+        <details class="other-items">
+          <summary>Show all {{ batch.other_items | length }} items</summary>
+          <div class="table-scroll">
+            <table class="ed-table">
+              <thead><tr><th>Type</th><th>Subject</th><th>Folder</th><th>PST</th><th>Message class</th></tr></thead>
+              <tbody>
+                {% for item in batch.other_items | sort(attribute="kind") %}
+                  <tr>
+                    <td class="nowrap">{{ item.kind }}</td>
+                    <td translate="no">{{ item.subject or "(no subject)" }}</td>
+                    <td class="mono muted" translate="no">{{ item.folder }}</td>
+                    <td class="mono muted" translate="no">{{ item.pst }}</td>
+                    <td class="mono muted" translate="no">{{ item.message_class }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+    {% endif %}
 
     {% if batch.skipped %}
       <section class="analysis-block">

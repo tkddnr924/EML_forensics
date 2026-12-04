@@ -8,7 +8,7 @@
   {%- if signed %}{{ "−" if s < 0 else "+" }}{% endif -%}
   {%- if h %}{{ h }}h {% endif %}{% if h or m %}{{ m }}m {% endif %}{{ a % 60 }}s
 {%- endmacro %}
-{% block title %}{{ review.doc_id }} {{ msg.subject or "(no subject)" }} - EML Viewer{% endblock %}
+{% block title %}{{ review.doc_id }} {{ msg.subject or "(no subject)" }} - EML Forensics{% endblock %}
 {% block crumbs %}
   <li><a href="{{ url_for('viewer.batch', batch_id=batch.id, **search.args) }}"><span class="crumb-label">{{ batch.label }}</span> {{ batch.name }}</a></li>
   <li aria-current="page" class="mono" translate="no">{{ review.doc_id }}</li>

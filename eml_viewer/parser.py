@@ -139,7 +139,7 @@ X_GROUPS = [
     ("Routing", ("x-received", "x-original-to"), ("x-forwarded-",)),
     ("Google", (), ("x-google-", "x-gm-")),
     ("Microsoft", (), ("x-ms-",)),
-    ("EML Viewer", (), ("x-eml-viewer-",)),
+    ("EML Forensics", (), ("x-eml-forensics-",)),
 ]
 
 # Exact names first, then prefixes (longest match wins).
@@ -172,8 +172,8 @@ X_DESCRIPTIONS = {
     "x-google-": "Google-internal processing data.",
     "x-gm-": "Gmail-internal processing data.",
     "x-ms-": "Microsoft Exchange processing metadata.",
-    "x-eml-viewer-source": "Added by this tool: the message was rebuilt from a PST item (file, folder, item id, header origin).",
-    "x-eml-viewer-warning": "Added by this tool: something in the PST item could not be extracted.",
+    "x-eml-forensics-source": "Added by this tool: the message was rebuilt from a PST item (file, folder, item id, header origin).",
+    "x-eml-forensics-warning": "Added by this tool: something in the PST item could not be extracted.",
 }
 
 

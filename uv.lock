@@ -30,7 +30,7 @@ wheels = [
 ]
 
 [[package]]
-name = "eml-viewer"
+name = "eml-forensics"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

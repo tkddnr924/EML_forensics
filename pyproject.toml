@@ -1,7 +1,7 @@
 [project]
-name = "eml-viewer"
+name = "eml-forensics"
 version = "0.1.0"
-description = "Web viewer for .eml email files"
+description = "Forensic inspection and eDiscovery review of .eml and .pst email"
 requires-python = ">=3.12"
 dependencies = [
     "flask>=3.1",

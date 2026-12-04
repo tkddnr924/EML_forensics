@@ -3,7 +3,7 @@
 Email items are rebuilt as RFC 5322 messages so the rest of the app treats them like
 .eml files. Everything else (calendar, contacts, tasks, …) is only inventoried.
 Provenance and extraction problems travel inside the rebuilt message as
-`X-Eml-Viewer-Source` / `X-Eml-Viewer-Warning` headers.
+`X-Eml-Forensics-Source` / `X-Eml-Forensics-Warning` headers.
 """
 
 import mimetypes
@@ -194,13 +194,13 @@ def _message_to_eml(message, props: dict, pst_name: str, folder: str) -> bytes:
         warnings.append("Attachments not extracted: the item is marked as having attachments, but none could be read")
     # Fixed boundaries: the same item must always rebuild to the same bytes (hash, Doc ID, batch).
     for n, part in enumerate(p for p in body.walk() if p.is_multipart()):
-        part.set_boundary(f"=_eml-viewer_{message.identifier}_{n}")
+        part.set_boundary(f"=_eml-forensics_{message.identifier}_{n}")
 
     transport = _string(props, TRANSPORT_HEADERS)
     provenance = [
-        ("X-Eml-Viewer-Source", f"PST {pst_name}; folder={folder}; item={message.identifier}; "
+        ("X-Eml-Forensics-Source", f"PST {pst_name}; folder={folder}; item={message.identifier}; "
                                 f"headers={'original' if transport else 'rebuilt'}"),
-        *[("X-Eml-Viewer-Warning", w) for w in warnings],
+        *[("X-Eml-Forensics-Warning", w) for w in warnings],
     ]
     if transport:
         headers = _transport_block(transport)

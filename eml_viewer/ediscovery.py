@@ -200,10 +200,10 @@ def review(raw: bytes, parsed: dict) -> dict:
     defects = _defects(msg)
     if defects:
         flags.append({"label": "Parse defects", "detail": ", ".join(defects), "tone": "warn"})
-    # Documents rebuilt from a PST (see pst.py) carry their provenance in X-Eml-Viewer-* headers:
+    # Documents rebuilt from a PST (see pst.py) carry their provenance in X-Eml-Forensics-* headers:
     # the source is metadata (shown and exported), extraction problems are review flags.
-    source = str(msg.get("X-Eml-Viewer-Source") or "EML file")
-    for warning in msg.get_all("X-Eml-Viewer-Warning") or []:
+    source = str(msg.get("X-Eml-Forensics-Source") or "EML file")
+    for warning in msg.get_all("X-Eml-Forensics-Warning") or []:
         label, _, detail = str(warning).partition(": ")
         flags.append({"label": label, "detail": detail, "tone": "warn"})
 

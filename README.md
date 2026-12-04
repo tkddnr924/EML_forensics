@@ -6,17 +6,34 @@ Tabs: HTML / Plain text / All headers / Analysis (Received path, X- headers) / e
 
 ## Run
 
+With uv:
+
 ```sh
 uv sync
 uv run flask --app eml_viewer run
 ```
 
-Open http://127.0.0.1:5000 and upload an `.eml` file.
+With pip (Python 3.12+):
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+flask --app eml_viewer run
+```
+
+Open http://127.0.0.1:5000 and open an `.eml` / `.pst` file or a folder.
 
 ## Test
 
 ```sh
-uv run pytest
+uv run pytest                    # or, with pip: pip install pytest && python -m pytest
+```
+
+`requirements.txt` is generated from `uv.lock`; after changing dependencies in `pyproject.toml`, regenerate it:
+
+```sh
+uv export --no-hashes --no-dev --no-emit-project --format requirements-txt -o requirements.txt
 ```
 
 ## Notes

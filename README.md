@@ -24,12 +24,6 @@ flask --app eml_viewer run
 
 Open http://127.0.0.1:5000 and open an `.eml` / `.pst` file or a folder.
 
-## Test
-
-```sh
-uv run pytest                    # or, with pip: pip install pytest && python -m pytest
-```
-
 `requirements.txt` is generated from `uv.lock`; after changing dependencies in `pyproject.toml`, regenerate it:
 
 ```sh

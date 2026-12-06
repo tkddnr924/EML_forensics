@@ -1656,6 +1656,49 @@ mark {
   color: var(--graphite);
 }
 
+/* Raw tab: exact message source with a line-number gutter, PST property table. */
+
+.raw-source {
+  max-height: calc(100vh - var(--topbar-h) - 12rem);
+  overflow: auto;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--panel);
+}
+
+.raw-lines {
+  margin: 0;
+  padding: 0.5rem 0.75rem 0.5rem 4.25rem;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
+.raw-lines li {
+  min-height: 1.55em;
+  padding-left: 0.75rem;
+  border-left: 1px solid var(--rule);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.raw-lines li::marker {
+  color: var(--graphite);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.raw-props td {
+  vertical-align: top;
+}
+
+.raw-value {
+  min-width: 20rem;
+  font-size: 0.8125rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* Top bar breadcrumb: Batches / BATCH-0003 inbox / EML-… */
 
 .topbar-left {

@@ -172,6 +172,11 @@ class _Collected:
             return
         for mail in mails:
             self.emls.append((f"{name}/{mail['folder'].strip('/')}/{mail['item_id']}.eml", mail["eml"]))
+            # The PST may be a temp upload or a huge local file: keep the item's raw MAPI
+            # properties now, keyed like the rebuilt .eml, for the Raw tab.
+            sha256 = hashlib.sha256(mail["eml"]).hexdigest()
+            with open(_properties_path(sha256), "w", encoding="utf-8") as f:
+                json.dump(mail["properties"], f)
         self.other_items.extend({**item, "pst": name} for item in others)
 
 
@@ -522,6 +527,38 @@ def message(batch_id: str, sha256: str):
         prev_entry=shown[index - 1] if index > 0 else None,
         coding=data["coding"].get(sha256, {}),
         next_entry=shown[index + 1] if index + 1 < len(shown) else None,
+        raw_lines=_raw_lines(raw),
+        raw_truncated=len(raw) > RAW_VIEW_LIMIT,
+        pst_properties=_read_properties(sha256),
+    )
+
+
+RAW_VIEW_LIMIT = 2 * 1024 * 1024
+
+
+def _raw_lines(raw: bytes) -> list[str]:
+    """Source lines for the Raw tab; invalid UTF-8 bytes become visible \\xNN escapes."""
+    return raw[:RAW_VIEW_LIMIT].decode("utf-8", "backslashreplace").splitlines()
+
+
+def _properties_path(sha256: str) -> str:
+    return os.path.join(current_app.config["UPLOAD_DIR"], "pst-properties", f"{sha256}.json")
+
+
+def _read_properties(sha256: str) -> list[dict] | None:
+    if not os.path.exists(_properties_path(sha256)):
+        return None
+    with open(_properties_path(sha256), encoding="utf-8") as f:
+        return json.load(f)
+
+
+@bp.get("/raw/<sha256>.eml")
+def raw_download(sha256: str):
+    return send_file(
+        io.BytesIO(_read_stored(sha256)),
+        mimetype="application/octet-stream",
+        as_attachment=True,
+        download_name=f"{sha256}.eml",
     )
 
 

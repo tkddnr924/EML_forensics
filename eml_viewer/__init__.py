@@ -14,7 +14,8 @@ def create_app(test_config: dict | None = None) -> Flask:
     if test_config:
         app.config.update(test_config)
 
-    os.makedirs(os.path.join(app.config["UPLOAD_DIR"], "batches"), exist_ok=True)
+    for folder in ("batches", "pst-properties"):
+        os.makedirs(os.path.join(app.config["UPLOAD_DIR"], folder), exist_ok=True)
 
     from eml_viewer.routes import bp
 

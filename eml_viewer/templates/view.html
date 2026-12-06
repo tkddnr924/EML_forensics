@@ -125,6 +125,7 @@
       <button type="button" role="tab" id="tab-headers" aria-controls="panel-headers">All headers <span class="count">{{ msg.headers | length }}</span></button>
       <button type="button" role="tab" id="tab-analysis" aria-controls="panel-analysis">Analysis</button>
       <button type="button" role="tab" id="tab-ediscovery" aria-controls="panel-ediscovery">eDiscovery</button>
+      <button type="button" role="tab" id="tab-raw" aria-controls="panel-raw">Raw</button>
     </div>
 
     {% if msg.body_html %}
@@ -430,6 +431,56 @@
           </dd>
         </dl>
       </section>
+    </section>
+
+    <section class="panel" id="panel-raw" role="tabpanel" aria-labelledby="tab-raw">
+      <h2 class="visually-hidden">Raw</h2>
+      <div class="ed-toolbar">
+        <p class="panel-note">
+          {%- if pst_properties -%}
+            Rebuilt message source, {{ byte_size(size) }}. This document came from a PST, so its source is the .eml rebuilt by this tool; the item's original stored properties are listed below.
+          {%- else -%}
+            Exact bytes of the file, {{ byte_size(size) }}, unmodified. Bytes that are not valid UTF-8 are shown as <code>\xNN</code>.
+          {%- endif -%}
+          {% if raw_truncated %} Only the first 2 MB is shown; download the file for the rest.{% endif %}
+        </p>
+        <a class="button button-small" href="{{ url_for('viewer.raw_download', sha256=sha256) }}">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2v8m0 0L4.5 6.5M8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Download .eml
+        </a>
+      </div>
+
+      <section class="analysis-block">
+        <h3>Message source <span class="count">{{ raw_lines | length }} lines</span></h3>
+        <div class="raw-source" translate="no">
+          <ol class="raw-lines">
+            {%- for line in raw_lines %}<li>{{ line }}</li>{% endfor -%}
+          </ol>
+        </div>
+      </section>
+
+      {% if pst_properties %}
+        <section class="analysis-block">
+          <h3>PST item properties <span class="count">{{ pst_properties | length }}</span></h3>
+          <p class="panel-note">Every MAPI property of the original PST item as stored, read with libpff. Binary values show the first 256 bytes in hex; long text is shortened.</p>
+          <div class="table-scroll">
+            <table class="ed-table raw-props" translate="no">
+              <thead><tr><th>Tag</th><th>Name</th><th>Type</th><th class="num-col">Size</th><th>Value</th></tr></thead>
+              <tbody>
+                {% for p in pst_properties %}
+                  <tr>
+                    <td class="mono nowrap">{{ p.tag }}</td>
+                    <td class="nowrap">{{ p.name or "" }}</td>
+                    <td class="mono nowrap muted">{{ p.type }}</td>
+                    <td class="num-col num">{{ p.size }}</td>
+                    <td class="mono raw-value">{{ p.value }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      {% endif %}
     </section>
   </article>
 </div>

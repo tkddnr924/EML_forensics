@@ -47,6 +47,30 @@ OTHER_KINDS = [
 ROOT_FOLDERS = {"Top of Personal Folders", "Top of Outlook data file", "Top of Information Store"}
 MIME_HEADERS = {"content-type", "content-transfer-encoding", "content-disposition", "mime-version"}
 
+# Raw view: names for common MAPI property tags and value types.
+TAG_NAMES = {
+    0x0002: "AlternateRecipientAllowed", 0x0017: "Importance", 0x001A: "MessageClass",
+    0x0023: "OriginatorDeliveryReportRequested", 0x0026: "Priority", 0x0029: "ReadReceiptRequested",
+    0x0036: "Sensitivity", 0x0037: "Subject", 0x0039: "ClientSubmitTime", 0x003B: "SentRepresentingSearchKey",
+    0x0042: "SentRepresentingName", 0x0064: "SentRepresentingAddressType",
+    0x0065: "SentRepresentingEmailAddress", 0x0070: "ConversationTopic", 0x0071: "ConversationIndex",
+    0x007D: "TransportMessageHeaders", 0x0C1A: "SenderName", 0x0C1E: "SenderAddressType",
+    0x0C1F: "SenderEmailAddress", 0x0E02: "DisplayBcc", 0x0E03: "DisplayCc", 0x0E04: "DisplayTo",
+    0x0E06: "MessageDeliveryTime", 0x0E07: "MessageFlags", 0x0E08: "MessageSize",
+    0x0E1B: "HasAttachments", 0x0E1D: "NormalizedSubject", 0x1000: "Body", 0x1009: "RtfCompressed",
+    0x1013: "Html", 0x1035: "InternetMessageId", 0x1039: "InternetReferences", 0x1042: "InReplyToId",
+    0x3007: "CreationTime", 0x3008: "LastModificationTime", 0x300B: "SearchKey",
+    0x3FDE: "InternetCodepage", 0x3FFA: "LastModifierName", 0x5D01: "SenderSmtpAddress",
+}
+VALUE_TYPES = {
+    0x0002: "Int16", 0x0003: "Int32", 0x0005: "Double", 0x0006: "Currency", 0x000B: "Boolean",
+    0x0014: "Int64", 0x001E: "String8", 0x001F: "Unicode", 0x0040: "Time", 0x0048: "Guid",
+    0x0102: "Binary", 0x1003: "MultiInt32", 0x101E: "MultiString8", 0x101F: "MultiUnicode",
+    0x1102: "MultiBinary",
+}
+TEXT_LIMIT = 4000
+HEX_LIMIT = 256
+
 
 def _props(item) -> dict:
     found = {}
@@ -56,6 +80,49 @@ def _props(item) -> dict:
             entry = record_set.get_entry(e)
             found.setdefault(entry.entry_type, entry)
     return found
+
+
+def _value(entry, kind: str) -> str:
+    data = entry.data or b""
+    try:
+        if kind in ("Int16", "Int32", "Int64"):
+            return str(entry.get_data_as_integer())
+        if kind == "Boolean":
+            return str(entry.get_data_as_boolean())
+        if kind == "Double":
+            return repr(entry.get_data_as_floating_point())
+        if kind == "Time":
+            return entry.get_data_as_datetime().replace(tzinfo=timezone.utc).isoformat()
+        if kind in ("Unicode", "String8"):
+            text = entry.get_data_as_string() or ""
+            if len(text) > TEXT_LIMIT:
+                return f"{text[:TEXT_LIMIT]}… ({len(text):,} characters in total)"
+            return text
+    except Exception:
+        pass  # fall through to hex: the raw view shows what is there
+    shown = " ".join(f"{b:02x}" for b in data[:HEX_LIMIT])
+    return shown + (" …" if len(data) > HEX_LIMIT else "")
+
+
+def _dump(item) -> list[dict]:
+    """Every MAPI property of the item in storage order, for the raw view."""
+    rows = []
+    for r in range(item.number_of_record_sets):
+        record_set = item.get_record_set(r)
+        for e in range(record_set.number_of_entries):
+            entry = record_set.get_entry(e)
+            tag, type_id = entry.entry_type, entry.value_type
+            kind = VALUE_TYPES.get(type_id, f"0x{type_id:04X}")
+            rows.append({
+                "tag": f"0x{tag:04X}",
+                # Named properties (>= 0x8000) map to names per store; libpff's Python binding
+                # does not expose that map, so they are labelled but not resolved.
+                "name": TAG_NAMES.get(tag) or ("Named property (name not resolved)" if tag >= 0x8000 else ""),
+                "type": kind,
+                "value": _value(entry, kind),
+                "size": len(entry.data or b""),
+            })
+    return rows
 
 
 def _string(props: dict, tag: int) -> str:
@@ -240,6 +307,7 @@ def read_pst(path: str | Path) -> tuple[list[dict], list[dict]]:
                         "folder": label,
                         "item_id": item.identifier,
                         "eml": _message_to_eml(item, props, pst_name, label),
+                        "properties": _dump(item),
                     })
                 else:
                     others.append({
